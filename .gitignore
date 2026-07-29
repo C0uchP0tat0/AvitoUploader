@@ -1,0 +1,122 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+.env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Google Sheets credentials
+app/creds/
+*.json
+token.json
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+tmp/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+data/
+avito_parser.db
+test_avito_parser.db
+tests_completed
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ─── Project-specific (ABCP → XML) ──────────────────────────────
+# Сгенерированный фид
+output/feed.xml
+
+# ─── Файлы другого проекта (MPStats) ────────────────────────────
+main_.py
+mpstats_api.py
+filters.py
+excel_writer.py
+output/*.xlsx
+output/cache/
+
+# ТЗ (большой бинарный файл, не для git)
+ТЗ.docx
+
+# Pipfile.lock — фиксация зависимостей опциональна
+Pipfile.lock
+
+# ─── Все CSV-файлы (данные, не код) ─────────────────────────────
+*.csv
+
+# ─── Все XLSX-файлы (данные, не код) ────────────────────────────
+*.xlsx
+
+# ─── Ozon Upload ────────────────────────────────────────────────
+# Кэши и результаты (регенерируются при запуске)
+data/
+output/
+app/__pycache__/
+# Исключение: tnved_mapping.json нужен (ручной маппинг ТН ВЭД)
+!data/tnved_mapping.json
+!data/category_mapping.json
+characteristics_results.json.temp_*
+characteristics_results.json

@@ -1,0 +1,24 @@
+# Runtime dependencies for Turistore → Avito GUI (Windows / Linux).
+# Install:  python -m pip install -r requirements.txt
+
+requests>=2.31
+curl_cffi>=0.6
+beautifulsoup4>=4.12
+psutil>=5.9
+pandas>=2.0
+openpyxl>=3.1
+python-dotenv>=1.0
+zendriver>=0.4
+grapheme==0.5.0
+httpx>=0.27
+certifi
+pillow>=10.0
+captcha-recognizer>=1.0
+# automap / captcha stack
+opencv-python>=4.8
+onnxruntime>=1.16
+mss>=9.0
+numpy>=1.26
+
+# Packaging (build machine only; optional at runtime)
+pyinstaller>=6.0

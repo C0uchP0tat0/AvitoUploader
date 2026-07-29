@@ -1,0 +1,28 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+requests = "*"
+curl-cffi = "*"
+beautifulsoup4 = "*"
+pyftpdlib = "*"
+psutil = "*"
+pandas = "*"
+openpyxl = "*"
+python-dotenv = "*"
+zendriver = "*"
+grapheme = "==0.5.0"
+httpx = "*"
+certifi = "*"
+pyinstaller = "*"
+captcha-recognizer = "*"
+customtkinter = "*"
+pillow = "*"
+
+[dev-packages]
+pytest = "*"
+
+[requires]
+python_version = "3.11"
