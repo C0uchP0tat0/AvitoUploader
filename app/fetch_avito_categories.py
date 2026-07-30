@@ -108,6 +108,7 @@ def download_all_fields(
     *,
     workers: int = 6,
     skip_existing: bool = False,
+    progress_cb: Any | None = None,
 ) -> dict[str, int]:
     out_dir.mkdir(parents=True, exist_ok=True)
     stats = {"ok": 0, "skip": 0, "error": 0}
@@ -133,6 +134,17 @@ def download_all_fields(
             if status == "error":
                 errors.append((slug, detail))
             done += 1
+            if progress_cb is not None:
+                try:
+                    progress_cb(
+                        done=done,
+                        total=total,
+                        slug=slug,
+                        status=status,
+                        stats=dict(stats),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             if done % 50 == 0 or done == total:
                 elapsed = time.time() - started
                 rate = done / elapsed if elapsed else 0
@@ -156,6 +168,86 @@ def download_all_fields(
         )
         print(f"Saved {len(errors)} field errors → {err_path}")
     return stats
+
+
+def sync_avito_catalogs(
+    client_id: str,
+    client_secret: str,
+    *,
+    out_dir: Path | None = None,
+    tree_path: Path | None = None,
+    flat_path: Path | None = None,
+    workers: int = 6,
+    skip_existing: bool = True,
+    leaves_only: bool = True,
+    progress_cb: Any | None = None,
+) -> dict[str, Any]:
+    """Download category tree + avito_fields_{slug}.json for every leaf (or all nodes).
+
+    progress_cb(phase, **kwargs) phases: auth|tree|fields|done
+    """
+    from app.paths import ROOT
+
+    out = out_dir or (ROOT / "data")
+    tree_out = tree_path or (out / "avito_categories_tree.json")
+    flat_out = flat_path or (out / "avito_categories_flat.json")
+    out.mkdir(parents=True, exist_ok=True)
+
+    if progress_cb:
+        progress_cb(phase="auth", message="Авторизация Avito…")
+    client = AvitoAutoloadClient.from_client_credentials(client_id, client_secret)
+
+    if progress_cb:
+        progress_cb(phase="tree", message="Скачиваю дерево категорий…")
+    tree = client.get_user_docs_tree()
+    tree_out.write_text(
+        json.dumps(tree, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    nodes = _tree_nodes(tree)
+    flat = _flatten_categories(nodes)
+    flat_out.write_text(
+        json.dumps(flat, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    leaves = [r for r in flat if r.get("is_leaf")]
+    if leaves_only:
+        slugs = [r["slug"] for r in leaves if r.get("slug")]
+    else:
+        slugs = [r["slug"] for r in flat if r.get("slug")]
+
+    if progress_cb:
+        progress_cb(
+            phase="fields_start",
+            message=f"Скачиваю поля для {len(slugs)} категорий…",
+            total=len(slugs),
+            leaves=len(leaves),
+            nodes=len(flat),
+        )
+
+    def _fields_progress(**kwargs: Any) -> None:
+        if progress_cb:
+            progress_cb(phase="fields", **kwargs)
+
+    stats = download_all_fields(
+        client,
+        slugs,
+        out,
+        workers=workers,
+        skip_existing=skip_existing,
+        progress_cb=_fields_progress,
+    )
+    result = {
+        "tree_path": str(tree_out),
+        "flat_path": str(flat_out),
+        "fields_dir": str(out),
+        "nodes": len(flat),
+        "leaves": len(leaves),
+        "slugs": len(slugs),
+        "stats": stats,
+    }
+    if progress_cb:
+        progress_cb(phase="done", message="Готово", **result)
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -18,6 +18,7 @@ from app.gui.category_assist import (
     analyze_mapping_gaps,
     autofill_fields,
     build_complete_mapping,
+    clear_fields_caches,
     save_all_from_suggestions,
     save_all_complete_from_suggestions,
     suggest_categories,
@@ -103,6 +104,8 @@ class MappingApp(tk.Tk):
         }
         self.seller_export_active_only = tk.BooleanVar(value=True)
         self._seller_export_busy = False
+        self.catalogs_skip_existing = tk.BooleanVar(value=True)
+        self._catalogs_busy = False
 
         self._build()
         self._apply_window_icon()
@@ -193,7 +196,7 @@ class MappingApp(tk.Tk):
 
     def _build_upload_tab(self, parent: ttk.Frame) -> None:
         parent.columnconfigure(0, weight=1)
-        parent.rowconfigure(4, weight=1)
+        parent.rowconfigure(5, weight=1)
 
         ttk.Label(
             parent,
@@ -243,9 +246,41 @@ class MappingApp(tk.Tk):
             style="Surface.TCheckbutton",
         ).grid(row=1, column=0, sticky="w", pady=(10, 0))
 
+        catalogs = ttk.LabelFrame(parent, text="Каталоги Avito (поля категорий)")
+        catalogs.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        catalogs.columnconfigure(0, weight=1)
+        ttk.Label(
+            catalogs,
+            text=(
+                "Скачать дерево категорий и все схемы полей "
+                "(файлы data/avito_fields_*.json, например avito_fields_3d_pechat.json). "
+                "Нужны Client ID / Secret на вкладке «Настройки»."
+            ),
+            style="Muted.TLabel",
+            wraplength=900,
+            justify="left",
+        ).grid(row=0, column=0, sticky="w", pady=(0, 8))
+        cat_row = ttk.Frame(catalogs, style="Surface.TFrame")
+        cat_row.grid(row=1, column=0, sticky="w")
+        ttk.Checkbutton(
+            cat_row,
+            text="Пропускать уже скачанные",
+            variable=self.catalogs_skip_existing,
+            style="Surface.TCheckbutton",
+        ).pack(side="left", padx=(0, 12))
+        self.catalogs_btn = ttk.Button(
+            cat_row,
+            text="Скачать все каталоги…",
+            style="Accent.TButton",
+            command=self._download_avito_catalogs,
+        )
+        self.catalogs_btn.pack(side="left")
+        self.catalogs_status = ttk.Label(catalogs, text="", style="Muted.TLabel")
+        self.catalogs_status.grid(row=2, column=0, sticky="w", pady=(8, 0))
+
         self.upload_info = tk.Text(parent, height=14, wrap="word")
         style_text(self.upload_info)
-        self.upload_info.grid(row=4, column=0, sticky="nsew", pady=(0, 4))
+        self.upload_info.grid(row=5, column=0, sticky="nsew", pady=(0, 4))
         self.upload_info.insert(
             "1.0",
             f"Файл маппинга:\n{MAPPING_PATH}\n\n"
@@ -987,6 +1022,137 @@ class MappingApp(tk.Tk):
             self._automap_session.request_stop()
             self._automap_log_line("Запрошена остановка…")
             self.automap_stop_btn.configure(state="disabled")
+
+    def _download_avito_catalogs(self) -> None:
+        if self._catalogs_busy:
+            return
+        values = {key: var.get().strip() for key, var in self.env_vars.items()}
+        client_id = values.get("AVITO_CLIENT_ID", "")
+        client_secret = values.get("AVITO_CLIENT_SECRET", "")
+        if not client_id or not client_secret:
+            messagebox.showwarning(
+                "Нет ключей",
+                "Укажите Client ID и Client Secret на вкладке «Настройки» и сохраните.",
+            )
+            return
+        skip_existing = bool(self.catalogs_skip_existing.get())
+        if not messagebox.askyesno(
+            "Скачать каталоги Avito",
+            "Скачать дерево категорий и схемы полей (avito_fields_*.json)?\n"
+            "Это может занять несколько минут.\n\n"
+            + (
+                "Уже скачанные файлы будут пропущены."
+                if skip_existing
+                else "Существующие файлы будут перезаписаны."
+            ),
+        ):
+            return
+
+        self._catalogs_busy = True
+        self.catalogs_btn.configure(state="disabled", text="Скачивание…")
+        self.catalogs_status.configure(text="Авторизация…")
+        self.status.configure(text="Скачиваю каталоги Avito…")
+
+        last_ui = {"t": 0.0}
+
+        def on_progress(phase: str = "", **kwargs: Any) -> None:
+            import time as _time
+
+            now = _time.time()
+            # Throttle UI updates during fields download
+            if phase == "fields" and now - last_ui["t"] < 0.35:
+                return
+            last_ui["t"] = now
+            done = kwargs.get("done")
+            total = kwargs.get("total")
+            stats = kwargs.get("stats") or {}
+            message = kwargs.get("message") or ""
+            if phase == "fields" and done is not None and total:
+                text = (
+                    f"Поля: {done}/{total} · "
+                    f"ok={stats.get('ok', 0)} "
+                    f"skip={stats.get('skip', 0)} "
+                    f"err={stats.get('error', 0)}"
+                )
+            elif message:
+                text = str(message)
+            else:
+                text = phase or "…"
+
+            def _ui() -> None:
+                if self._closing:
+                    return
+                self.catalogs_status.configure(text=text)
+                self.status.configure(text=text)
+
+            self.after(0, _ui)
+
+        def work() -> None:
+            error: Exception | None = None
+            result: dict[str, Any] | None = None
+            try:
+                from app.fetch_avito_categories import sync_avito_catalogs
+                from app.paths import ROOT
+
+                result = sync_avito_catalogs(
+                    client_id,
+                    client_secret,
+                    out_dir=ROOT / "data",
+                    workers=6,
+                    skip_existing=skip_existing,
+                    leaves_only=True,
+                    progress_cb=on_progress,
+                )
+            except Exception as exc:  # noqa: BLE001
+                error = exc
+
+            def done() -> None:
+                self._catalogs_busy = False
+                self.catalogs_btn.configure(
+                    state="normal", text="Скачать все каталоги…"
+                )
+                if error is not None:
+                    self.catalogs_status.configure(text=f"Ошибка: {error}")
+                    self.status.configure(text="Ошибка скачивания каталогов")
+                    messagebox.showerror("Ошибка", str(error))
+                    return
+                assert result is not None
+                clear_fields_caches()
+                self.catalog = avito_leaf_catalog()
+                self.catalog_by_label = {item["label"]: item for item in self.catalog}
+                self.catalog_by_slug = {
+                    item["slug"]: item for item in self.catalog if item.get("slug")
+                }
+                self._refresh_category_results()
+                self._incomplete_cache.clear()
+                self._gaps_ready = False
+                self._start_gap_preload()
+                stats = result.get("stats") or {}
+                info = (
+                    f"Каталоги обновлены.\n"
+                    f"Узлов: {result.get('nodes')} · листьев: {result.get('leaves')}\n"
+                    f"Скачано полей: ok={stats.get('ok', 0)} "
+                    f"skip={stats.get('skip', 0)} err={stats.get('error', 0)}\n"
+                    f"Папка: {result.get('fields_dir')}"
+                )
+                self.catalogs_status.configure(
+                    text=(
+                        f"Готово: ok={stats.get('ok', 0)} "
+                        f"skip={stats.get('skip', 0)} "
+                        f"err={stats.get('error', 0)}"
+                    )
+                )
+                self.status.configure(
+                    text=f"Каталоги Avito: {result.get('leaves')} листьев"
+                )
+                self._set_upload_info(info)
+                messagebox.showinfo("Готово", info)
+
+            self.after(0, done)
+
+        threading.Thread(
+            target=work, daemon=True, name="download-avito-catalogs"
+        ).start()
 
     def _pick_csv(self) -> None:
         if self._csv_import_busy:

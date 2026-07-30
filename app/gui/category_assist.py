@@ -7,9 +7,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app.paths import RESOURCE_ROOT
+from app.paths import RESOURCE_ROOT, ROOT
 
-FIELDS_DIR = RESOURCE_ROOT / "data"
+# Writable first (GUI download); bundled read-only as fallback when frozen.
+FIELDS_DIR = ROOT / "data"
+_FIELDS_DIRS = (ROOT / "data", RESOURCE_ROOT / "data")
+
 
 # Always filled by feed converter / profile defaults — show but de-emphasize.
 UNIVERSAL_TAGS = frozenset(
@@ -74,9 +77,21 @@ def _tokens(text: str) -> set[str]:
     return {t for t in _norm(text).split() if len(t) >= 3 and t not in _STOPWORDS}
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=512)
 def _fields_path_for(slug: str) -> Path:
-    return FIELDS_DIR / f"avito_fields_{slug}.json"
+    name = f"avito_fields_{slug}.json"
+    for directory in _FIELDS_DIRS:
+        path = directory / name
+        if path.exists():
+            return path
+    return FIELDS_DIR / name
+
+
+def clear_fields_caches() -> None:
+    """Call after downloading new avito_fields_*.json files."""
+    _fields_path_for.cache_clear()
+    load_node_fields.cache_clear()
+    iter_field_defs.cache_clear()
 
 
 @lru_cache(maxsize=512)

@@ -11,15 +11,20 @@ from app.paths import RESOURCE_ROOT, ROOT
 
 UPLOAD_DIR = ROOT / "data" / "uploads"
 PRODUCTS_PATH = UPLOAD_DIR / "current_products.json"
-CATEGORIES_FLAT_PATH = RESOURCE_ROOT / "data" / "avito_categories_flat.json"
+CATEGORIES_FLAT_PATH = ROOT / "data" / "avito_categories_flat.json"
+# Bundled catalog when frozen and work dir has no flat file yet.
+_CATEGORIES_FLAT_FALLBACK = RESOURCE_ROOT / "data" / "avito_categories_flat.json"
 FEED_OUTPUT_PATH = ROOT / "output" / "avito_feed.xml"
 
 
 def avito_leaf_catalog() -> list[dict[str, str]]:
     """Official Avito leaf categories from downloaded user-docs tree."""
-    if not CATEGORIES_FLAT_PATH.exists():
+    path = CATEGORIES_FLAT_PATH
+    if not path.exists() and _CATEGORIES_FLAT_FALLBACK.exists():
+        path = _CATEGORIES_FLAT_FALLBACK
+    if not path.exists():
         return profile_catalog()
-    data = json.loads(CATEGORIES_FLAT_PATH.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8"))
     items: list[dict[str, str]] = []
     for row in data:
         if not isinstance(row, dict) or not row.get("is_leaf"):
